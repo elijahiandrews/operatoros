@@ -1,6 +1,12 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
+import { casesRoutes } from "./modules/cases/cases.routes.js";
+import { workItemsRoutes } from "./modules/work-items/work-items.routes.js";
+import { exceptionsRoutes } from "./modules/exceptions/exceptions.routes.js";
+import { approvalsRoutes } from "./modules/approvals/approvals.routes.js";
+import { queuesRoutes } from "./modules/queues/queues.routes.js";
+import { auditRoutes } from "./modules/audit/audit.routes.js";
 
 const HOST = process.env["API_HOST"] ?? "0.0.0.0";
 const PORT = Number(process.env["API_PORT"] ?? 3001);
@@ -32,7 +38,12 @@ server.get("/health", async () => ({
 }));
 
 // ── Routes (register as features are built) ──────────────────────────────────
-// e.g. await server.register(import("./routes/work-items.js").then(m => m.default))
+await server.register(casesRoutes, { prefix: "/cases" });
+await server.register(workItemsRoutes, { prefix: "/work-items" });
+await server.register(exceptionsRoutes, { prefix: "/exceptions" });
+await server.register(approvalsRoutes, { prefix: "/approvals" });
+await server.register(queuesRoutes, { prefix: "/queues" });
+await server.register(auditRoutes, { prefix: "/audit" });
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 
