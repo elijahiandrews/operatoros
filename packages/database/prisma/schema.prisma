@@ -1,0 +1,332 @@
+// Prisma schema for OperatorOS
+// Run: pnpm db:generate  — to regenerate the client
+// Run: pnpm db:migrate   — to apply migrations in production
+// Run: pnpm db:push      — to push schema changes in development
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Enums ────────────────────────────────────────────────────────────────────
+
+enum WorkItemStatus {
+  RECEIVED
+  NORMALIZED
+  CLASSIFIED
+  ENRICHED
+  PLANNED
+  EXECUTING
+  WAITING
+  BLOCKED
+  EXCEPTION
+  HUMAN_REVIEW
+  APPROVED
+  REJECTED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum WorkItemPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum WorkItemSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum Domain {
+  ACCOUNTS_RECEIVABLE
+  FREIGHT_OPS
+  AP_EXCEPTIONS
+  INSURANCE_INTAKE
+  ECOMMERCE_OPS
+}
+
+enum ExceptionType {
+  MISSING_DATA
+  CONFLICTING_DATA
+  EXTERNAL_DEPENDENCY_UNAVAILABLE
+  INTEGRATION_FAILURE
+  LOW_CONFIDENCE
+  POLICY_CONFLICT
+  SLA_BREACH_RISK
+  DUPLICATE_RECORD_RISK
+  UNCLEAR_OWNERSHIP
+  COMMUNICATION_FAILURE
+  FINANCIAL_DISCREPANCY
+}
+
+enum AuditEventType {
+  WORK_ITEM_CREATED
+  STATUS_CHANGED
+  ACTION_PROPOSED
+  ACTION_EXECUTED
+  HUMAN_DECISION
+  EXCEPTION_RAISED
+  RETRY_ATTEMPTED
+  ESCALATED
+  INTEGRATION_CALLED
+  AGENT_INVOKED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// ── Core entities ─────────────────────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  roles             Role[]
+  assignedWorkItems WorkItem[] @relation("AssignedHuman")
+  assignedTasks     Task[]     @relation("AssignedTaskUser")
+  auditEvents       AuditEvent[]
+  approvalsR        Approval[] @relation("ApprovalRequestedBy")
+  approvalsD        Approval[] @relation("ApprovalDecidedBy")
+  ownedExceptions   Exception[] @relation("ExceptionOwnerUser")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  permissions String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  users       User[]
+}
+
+model Counterparty {
+  id         String   @id @default(cuid())
+  name       String
+  type       String   // customer | vendor | broker | carrier | insurer | etc.
+  externalId String?  @unique
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  cases     Case[]
+  workItems WorkItem[]
+}
+
+model Queue {
+  id                String   @id @default(cuid())
+  code              String   @unique // e.g., 'AR_FOLLOWUP'
+  name              String
+  slaFirstTouchMins Int?
+  slaResolutionMins Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  workItems         WorkItem[]
+  exceptions        Exception[] @relation("ExceptionOwnerQueue")
+}
+
+model Case {
+  id             String   @id @default(cuid())
+  domain         Domain
+  counterpartyId String?
+  summary        String   @default("")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  counterparty   Counterparty? @relation(fields: [counterpartyId], references: [id])
+  workItems      WorkItem[]
+  documents      Document[]
+}
+
+model WorkItem {
+  id                   String           @id @default(cuid())
+  domain               Domain
+  workflowType         String
+  sourceSystem         String
+  sourceReferenceId    String?
+  intakeIdempotencyKey String?          @unique
+  status               WorkItemStatus   @default(RECEIVED)
+  priority             WorkItemPriority @default(NORMAL)
+  severity             WorkItemSeverity @default(LOW)
+  customerAccountId    String?
+  counterpartyId       String?
+  caseId               String?
+  assignedQueueId      String?
+  assignedHumanId      String?
+  assignedAgentId      String?
+  intakePayload        Json             @default("{}")
+  normalizedPayload    Json?
+  extractedFields      Json?
+  enrichmentData       Json?
+  proposedAction       Json?
+  approvedAction       Json?
+  executionResult      Json?
+  confidenceScore      Float?
+  slaDeadlineAt        DateTime?
+  nextActionAt         DateTime?
+  lastHeartbeatAt      DateTime?
+  retryCount           Int              @default(0)
+  parentWorkItemId     String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  completedAt          DateTime?
+  auditTraceId         String           @default(cuid())
+
+  counterparty     Counterparty? @relation(fields: [counterpartyId], references: [id])
+  case             Case?         @relation(fields: [caseId], references: [id])
+  assignedQueue    Queue?        @relation(fields: [assignedQueueId], references: [id])
+  assignedHuman    User?         @relation("AssignedHuman", fields: [assignedHumanId], references: [id])
+  
+  parent           WorkItem?     @relation("WorkItemChildren", fields: [parentWorkItemId], references: [id])
+  children         WorkItem[]    @relation("WorkItemChildren")
+  
+  tasks            Task[]
+  documents        Document[]
+  exceptions       Exception[]
+  approvals        Approval[]
+  auditEvents      AuditEvent[]
+
+  @@index([status])
+  @@index([domain])
+  @@index([assignedQueueId])
+  @@index([slaDeadlineAt])
+  @@index([nextActionAt])
+}
+
+model Task {
+  id             String     @id @default(cuid())
+  workItemId     String
+  type           String
+  status         TaskStatus @default(PENDING)
+  idempotencyKey String?    @unique
+  assignedToId   String?
+  payload        Json       @default("{}")
+  result         Json?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  workItem       WorkItem   @relation(fields: [workItemId], references: [id])
+  assignedTo     User?      @relation("AssignedTaskUser", fields: [assignedToId], references: [id])
+
+  @@index([workItemId])
+  @@index([status])
+}
+
+model Document {
+  id                String   @id @default(cuid())
+  workItemId        String?
+  caseId            String?
+  type              String   // business document class explicit
+  filename          String
+  mimeType          String
+  storageUrl        String?
+  storagePath       String?
+  sourceSystem      String?
+  sourceReferenceId String?
+  extractedData     Json?    @default("{}")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  workItem          WorkItem? @relation(fields: [workItemId], references: [id])
+  case              Case?     @relation(fields: [caseId], references: [id])
+
+  @@index([workItemId])
+  @@index([caseId])
+}
+
+model Exception {
+  id                     String        @id @default(cuid())
+  workItemId             String
+  type                   ExceptionType
+  machineSummary         String
+  likelyCauses           String[]      @default([])
+  attemptedRecoverySteps String[]      @default([])
+  recommendedNextActions String[]      @default([])
+  requiredHumanRole      String?
+  dueBy                  DateTime?
+  attachedEvidence       Json          @default("[]")
+  ownerUserId            String?
+  ownerQueueId           String?
+  resolvedAt             DateTime?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  workItem               WorkItem      @relation(fields: [workItemId], references: [id])
+  ownerUser              User?         @relation("ExceptionOwnerUser", fields: [ownerUserId], references: [id])
+  ownerQueue             Queue?        @relation("ExceptionOwnerQueue", fields: [ownerQueueId], references: [id])
+
+  @@index([workItemId])
+  @@index([type])
+}
+
+model Approval {
+  id            String         @id @default(cuid())
+  workItemId    String
+  status        ApprovalStatus @default(PENDING)
+  requestedAt   DateTime       @default(now())
+  requestedById String?
+  decidedAt     DateTime?
+  decidedById   String?
+  decisionReason String?
+  contextPacket Json           @default("{}")
+
+  workItem      WorkItem       @relation(fields: [workItemId], references: [id])
+  requestedBy   User?          @relation("ApprovalRequestedBy", fields: [requestedById], references: [id])
+  decidedBy     User?          @relation("ApprovalDecidedBy", fields: [decidedById], references: [id])
+
+  @@index([workItemId])
+}
+
+model AuditEvent {
+  id             String         @id @default(cuid())
+  workItemId     String
+  type           AuditEventType
+  actorId        String?
+  actorType      String         @default("system")
+  payload        Json           @default("{}")
+  idempotencyKey String?
+  occurredAt     DateTime       @default(now())
+
+  workItem       WorkItem       @relation(fields: [workItemId], references: [id])
+  actor          User?          @relation(fields: [actorId], references: [id])
+
+  @@index([workItemId])
+  @@index([type])
+  @@index([occurredAt])
+}
+
+model IntegrationAccount {
+  id          String   @id @default(cuid())
+  name        String
+  system      String   // netsuite | quickbooks | gmail | shopify | etc.
+  credentials Json     @default("{}")  // encrypted at rest
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([system, name])
+}

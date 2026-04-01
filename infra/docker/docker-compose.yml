@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: operatoros-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: operatoros
+    ports:
+      - "5432:5432"
+    volumes:
+      - operatoros-db-data:/var/lib/postgresql/data
+
+volumes:
+  operatoros-db-data:
