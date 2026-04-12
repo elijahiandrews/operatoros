@@ -3,9 +3,9 @@ README.md
 
 # OperatorOS
 
-OperatorOS is a full-stack background operations system that executes routine business tasks end-to-end, routes true exceptions to humans, preserves a complete audit trail, and improves safely over time.
+OperatorOS is a governed execution system that detects work, contacts real people, moves cases forward across channels, escalates uncertainty, and proves business outcomes without crossing ethical or operational boundaries
 
-## Current structure
+## Current repo structure
 
 - docs/ = product and architecture specifications
 - apps/web = manager and employee web interface
