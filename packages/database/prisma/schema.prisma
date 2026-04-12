@@ -79,6 +79,7 @@ enum AuditEventType {
   ESCALATED
   INTEGRATION_CALLED
   AGENT_INVOKED
+  COMPLETED
 }
 
 enum ApprovalStatus {
@@ -190,6 +191,8 @@ model WorkItem {
   nextActionAt         DateTime?
   lastHeartbeatAt      DateTime?
   retryCount           Int              @default(0)
+  amountAtRisk         Int              @default(0)
+  outcome              String?
   parentWorkItemId     String?
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
@@ -330,3 +333,19 @@ model IntegrationAccount {
 
   @@unique([system, name])
 }
+
+model Invoice {
+  id            String   @id @default(cuid())
+  invoiceId     String   @unique // External reference ID (e.g. INV-1001)
+  customerName  String
+  customerEmail String
+  amountCents   Int
+  dueDate       DateTime
+  status        String   // PAID | UNPAID | PARTIAL
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status])
+  @@index([dueDate])
+}
+

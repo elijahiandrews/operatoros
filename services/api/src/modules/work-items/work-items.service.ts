@@ -31,7 +31,16 @@ export class WorkItemsService {
     caseId?: string;
     intakePayload?: any;
     actorId?: string;
+    amountAtRisk?: number;
+    nextActionAt?: Date;
   }) {
+    if (data.caseId) {
+      const parentCase = await prisma.case.findUnique({ where: { id: data.caseId } });
+      if (!parentCase) {
+        throw new Error(`Case with id ${data.caseId} not found`);
+      }
+    }
+
     return prisma.$transaction(async (tx) => {
       const item = await tx.workItem.create({
         data: {
@@ -41,6 +50,8 @@ export class WorkItemsService {
           sourceReferenceId: data.sourceReferenceId ?? null,
           caseId: data.caseId ?? null,
           intakePayload: data.intakePayload ?? {},
+          amountAtRisk: data.amountAtRisk ?? 0,
+          nextActionAt: data.nextActionAt ?? null,
         } as any,
       });
 
@@ -74,6 +85,31 @@ export class WorkItemsService {
       });
 
       return item;
+    });
+  }
+
+  /** Returns all AR Overdue Recovery work items for the dashboard. */
+  async getActiveArItems() {
+    const items = await prisma.workItem.findMany({
+      where: {
+        domain: "ACCOUNTS_RECEIVABLE",
+        workflowType: "AR_OVERDUE_RECOVERY",
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return items.map((item) => {
+      const i = item as any;
+      return {
+        id: item.id,
+        status: item.status,
+        nextActionAt: item.nextActionAt,
+        retryCount: item.retryCount,
+        amountAtRisk: i.amountAtRisk as number,
+        outcome: i.outcome as string | null,
+        createdAt: item.createdAt,
+        intakePayload: item.intakePayload,
+        executionResult: item.executionResult,
+      };
     });
   }
 }

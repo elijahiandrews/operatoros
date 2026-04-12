@@ -21,6 +21,7 @@
     "@temporalio/client": "^1.11.7",
     "@temporalio/worker": "^1.11.7",
     "@temporalio/workflow": "^1.11.7",
+    "resend": "^6.10.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {

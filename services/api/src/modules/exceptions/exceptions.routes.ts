@@ -14,6 +14,8 @@ const createExceptionSchema = z.object({
   ownerQueueId: z.string().optional(),
   ownerUserId: z.string().optional(),
   actorId: z.string().optional(),
+}).refine(data => data.ownerQueueId || data.ownerUserId, {
+  message: "ownerUserId or ownerQueueId is required",
 });
 
 const listExceptionsSchema = z.object({
@@ -42,9 +44,23 @@ export const exceptionsRoutes: FastifyPluginAsync = async (server) => {
   });
 
   server.post("/", async (req, reply) => {
-    const body = createExceptionSchema.parse(req.body);
-    const ex = await exceptionsService.createException(body as any);
-    return reply.status(201).send(ex);
+    try {
+      const body = createExceptionSchema.parse(req.body);
+      const ex = await exceptionsService.createException(body as any);
+      return reply.status(201).send(ex);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          error: "Validation Error",
+          message: error.errors[0]?.message ?? error.message,
+          details: error.errors,
+        });
+      }
+      return reply.status(400).send({
+        error: "Bad Request",
+        message: error.message,
+      });
+    }
   });
 
   server.post("/:id/resolve", async (req, reply) => {

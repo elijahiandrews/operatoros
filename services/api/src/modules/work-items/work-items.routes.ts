@@ -54,9 +54,23 @@ export const workItemsRoutes: FastifyPluginAsync = async (server) => {
   });
 
   server.post("/", async (req, reply) => {
-    const body = createWorkItemSchema.parse(req.body);
-    const item = await workItemsService.createWorkItem(body as any);
-    return reply.status(201).send(item);
+    try {
+      const body = createWorkItemSchema.parse(req.body);
+      const item = await workItemsService.createWorkItem(body as any);
+      return reply.status(201).send(item);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          error: "Validation Error",
+          message: error.errors[0]?.message ?? error.message,
+          details: error.errors,
+        });
+      }
+      return reply.status(400).send({
+        error: "Bad Request",
+        message: error.message,
+      });
+    }
   });
 
   server.patch("/:id/status", async (req, reply) => {
@@ -64,5 +78,10 @@ export const workItemsRoutes: FastifyPluginAsync = async (server) => {
     const body = updateStatusSchema.parse(req.body);
     const item = await workItemsService.updateStatus(params.id, body.status as any, body.actorId);
     return item;
+  });
+
+  // AR Recovery specific — returns active cases with amounts
+  server.get("/active", async (_req, _reply) => {
+    return workItemsService.getActiveArItems();
   });
 };

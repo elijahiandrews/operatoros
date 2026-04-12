@@ -7,9 +7,34 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: operatoros
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - operatoros-db-data:/var/lib/postgresql/data
+
+  temporal:
+    container_name: operatoros-temporal
+    image: temporalio/auto-setup:1.23.1
+    ports:
+      - "7233:7233"
+    environment:
+      - DB=postgresql
+      - DB_PORT=5432
+      - POSTGRES_USER=postgres
+      - POSTGRES_PWD=postgres
+      - POSTGRES_SEEDS=postgres
+    depends_on:
+      - postgres
+
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: operatoros-temporal-ui
+    depends_on:
+      - temporal
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_UI_PORT=8233
+    ports:
+      - "8233:8233"
 
 volumes:
   operatoros-db-data:
